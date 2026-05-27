@@ -1,0 +1,58 @@
+# MonkeysLegion Live — Configuration
+#
+# Copy this file to your project's config/ directory as `live.mlc`.
+# All values shown are defaults.
+
+live {
+
+    # ── Runtime ──────────────────────────────────────────────────
+    runtime {
+        # The action POST endpoint for live component round-trips
+        endpoint = "/_live"
+
+        # How the MonkeysJS runtime is loaded:
+        #   auto    → use bundled asset from public/assets/
+        #   cdn     → load from unpkg CDN (development only)
+        #   bundled → load from public/assets/ (production)
+        bundle = "auto"
+
+        # Maximum allowed request payload size for a single round-trip
+        max_payload = "5MB"
+    }
+
+    # ── Security ─────────────────────────────────────────────────
+    security {
+        # HMAC-sign the state snapshot (recommended: always true)
+        sign_state = true
+
+        # Validate CSRF token on every action POST
+        csrf = true
+
+        # Allow #[State(url: true)] to sync state to query strings
+        allow_url_state = true
+    }
+
+    # ── Uploads ──────────────────────────────────────────────────
+    uploads {
+        # Filesystem disk for temporary upload storage
+        temp_disk = "local"
+
+        # Maximum file size per upload
+        max_size = "20MB"
+
+        # Allowed MIME type patterns (array)
+        allowed = ["image/*", "application/pdf"]
+
+        # Chunk size for chunked uploads
+        chunk_size = "1MB"
+    }
+
+    # ── Rendering ────────────────────────────────────────────────
+    rendering {
+        # Morph algorithm: keyed (stable identity) or simple (positional)
+        morph = "keyed"
+
+        # Defer lazy components past first paint
+        defer_lazy = true
+    }
+}
