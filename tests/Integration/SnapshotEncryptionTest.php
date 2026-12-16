@@ -41,10 +41,15 @@ final class SnapshotEncryptionTest extends TestCase
 
         // Manually compute expected HMAC using encryption package
         $signer = new HmacSigner($appKey);
-        $payload = 'App\\Live\\Counter|lc_enc01|' . json_encode(
+        $payload = json_encode([
+            'monkeyslegion-live:snapshot:v1',
+            'App\\Live\\Counter',
+            'lc_enc01',
             ['count' => 10, 'step' => 2],
-            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
-        );
+            [],
+            $snapshot->issuedAt,
+            $snapshot->expiresAt,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $expected = $signer->sign($payload);
 
         self::assertSame($expected, $snapshot->checksum);
@@ -65,10 +70,15 @@ final class SnapshotEncryptionTest extends TestCase
 
         // The encryption package's signer should verify the snapshot's checksum
         $signer = new HmacSigner($appKey);
-        $payload = 'App\\Live\\Form|lc_form01|' . json_encode(
+        $payload = json_encode([
+            'monkeyslegion-live:snapshot:v1',
+            'App\\Live\\Form',
+            'lc_form01',
             ['email' => 'test@example.com'],
-            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
-        );
+            [],
+            $snapshot->issuedAt,
+            $snapshot->expiresAt,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
         self::assertTrue($signer->verify($payload, $snapshot->checksum));
     }
@@ -199,26 +209,17 @@ final class SnapshotEncryptionTest extends TestCase
     }
 
     #[Test]
-    public function forged_checksum_rejected(): void
+    public function snapshot_signed_with_a_different_application_key_is_rejected(): void
     {
-        $appKey = 'forge-test-key-for-verification!';
-
         $snapshot = new Snapshot(
             component: 'App\\Live\\Counter',
-            id: 'lc_forge01',
+            id: 'lc_key01',
             state: ['count' => 1],
         );
-
-        $snapshot->sign($appKey);
-        $wire = $snapshot->toArray();
-
-        // Tamper: attacker forges a new checksum (computed with different key)
-        $attackerSigner = new HmacSigner('attacker-secret-key-that-differ');
-        $wire['checksum'] = $attackerSigner->sign('App\\Live\\Counter|lc_forge01|{"count":999}');
-        $wire['state']['count'] = 999;
+        $snapshot->sign('first-application-test-key');
 
         $this->expectException(SnapshotIntegrityException::class);
-        Snapshot::fromPayload($wire, $appKey);
+        Snapshot::fromPayload($snapshot->toArray(), 'second-application-test-key');
     }
 
     // ── Encrypted state values ───────────────────────────────

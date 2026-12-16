@@ -33,13 +33,15 @@ final class LiveResponseBuilder
         Snapshot $snapshot,
         array $effects,
     ): array {
+        if ($id !== $snapshot->id) {
+            throw new \InvalidArgumentException('Response ID must match the signed snapshot ID.');
+        }
+
         return [
-            'id' => $id,
+            ...$snapshot->toArray(),
             'html' => $diff['html'] ?? '',
             'type' => $diff['type'] ?? 'full',
             'patches' => $diff['patches'] ?? [],
-            'state' => $snapshot->state,
-            'checksum' => $snapshot->checksum,
             'effects' => [
                 'emits' => $effects['emits'] ?? [],
                 'dispatch' => $effects['dispatch'] ?? [],

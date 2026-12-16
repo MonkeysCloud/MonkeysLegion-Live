@@ -329,7 +329,7 @@ Copy `config/live.example.mlc` to your project's `config/live.mlc`. See the file
 
 | Concern | Mitigation |
 |---------|------------|
-| State tampering | HMAC checksum on every snapshot; mismatch → 419 |
+| Snapshot integrity and freshness | HMAC-SHA256 authenticates component, ID, state, metadata, issue time, and expiry before hydration; invalid or expired snapshots return 419 |
 | Calling private methods | Only `#[Action]` methods are routable |
 | Mass-assignment | Only `#[State]` (non-readonly) properties accept client updates |
 | Argument injection | Action args type-coerced against method signature |
@@ -337,6 +337,18 @@ Copy `config/live.example.mlc` to your project's `config/live.mlc`. See the file
 | Entity tampering | Entities rehydrate by id with checksum |
 | CSRF | Token injected by `@liveScripts`, validated on every POST |
 | File-upload abuse | Size/MIME allowlists enforced server-side |
+
+Snapshots expire after 900 seconds by default. To change that, pass a positive
+lifetime in seconds to `new LiveServiceProvider($appKey, snapshotTtl: 600)`.
+Use a high-entropy application key and consistent clocks and TTL settings across
+servers. Each successful round-trip issues a fresh signed snapshot.
+
+Clients must send the complete snapshot (`component`, `id`, `state`, `meta`,
+`issuedAt`, `expiresAt`, `checksum`) from initial markup or the latest action
+response. Keep `calls` and `updates` separate from the signed fields. Older
+snapshots without the signed lifetime are rejected; reload the page on HTTP 419
+to obtain a new snapshot. Expiry limits the lifetime of a snapshot; it does not
+make snapshots single-use or replace action authorization or CSRF protection.
 
 ### Authorize Live actions
 

@@ -30,7 +30,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * Flow:
  * 1. Parse JSON body (snapshot + calls + updates)
- * 2. Verify HMAC checksum → 419 on failure
+ * 2. Verify snapshot signature and lifetime → 419 on failure
  * 3. Resolve component class from registry
  * 4. Rehydrate component from snapshot
  * 5. Apply state updates (respecting readonly flags)
@@ -52,6 +52,7 @@ final class LiveMiddleware implements MiddlewareInterface
         private readonly string $appKey,
         private readonly string $endpoint = self::DEFAULT_ENDPOINT,
         private readonly ?ActionAuthorizer $actionAuthorizer = null,
+        private readonly int $snapshotTtl = Snapshot::DEFAULT_TTL,
     ) {}
 
     public function process(
@@ -94,12 +95,18 @@ final class LiveMiddleware implements MiddlewareInterface
         // 1. Parse the JSON body
         $body = $request->getParsedBody();
         if (!is_array($body)) {
-            $rawBody = (string) $request->getBody();
-            $body = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
+            try {
+                $body = json_decode((string) $request->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw new SnapshotIntegrityException();
+            }
+            if (!is_array($body)) {
+                throw new SnapshotIntegrityException();
+            }
         }
 
         // 2. Restore and verify the snapshot
-        $snapshot = Snapshot::fromPayload($body, $this->appKey);
+        $snapshot = Snapshot::fromPayload($body, $this->appKey, $this->snapshotTtl);
 
         // 3. Resolve component metadata
         $componentClass = $snapshot->component;
@@ -207,7 +214,7 @@ final class LiveMiddleware implements MiddlewareInterface
 
         // 9. Build and sign new snapshot
         $newSnapshot = Snapshot::fromComponent($component, $metadata, $this->serializer);
-        $newSnapshot->sign($this->appKey);
+        $newSnapshot->sign($this->appKey, $this->snapshotTtl);
 
         // 10. Collect stream effects from the Streams concern
         $effects = $component->getEffects();

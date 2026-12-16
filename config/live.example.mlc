@@ -22,8 +22,9 @@ live {
 
     # ── Security ─────────────────────────────────────────────────
     security {
-        # HMAC-sign the state snapshot (recommended: always true)
-        sign_state = true
+        # Snapshots are always signed and expire. Pass this lifetime in seconds
+        # to LiveServiceProvider as snapshotTtl when wiring the package.
+        snapshot_ttl = 900
 
         # Validate CSRF token on every action POST
         csrf = true
