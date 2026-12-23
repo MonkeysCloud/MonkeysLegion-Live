@@ -17,8 +17,8 @@ composer require monkeyscloud/monkeyslegion-live
 Add to your layout:
 
 ```html
-@liveScripts          {{-- injects MonkeysJS + CSRF + config --}}
-@liveStyles           {{-- optional: loading/transition styles --}}
+@liveScripts()        {{-- injects MonkeysJS + CSRF + config --}}
+@liveStyles()         {{-- optional: loading/transition styles --}}
 ```
 
 ### Requirements
@@ -337,6 +337,29 @@ Copy `config/live.example.mlc` to your project's `config/live.mlc`. See the file
 | Entity tampering | Entities rehydrate by id with checksum |
 | CSRF | Token injected by `@liveScripts`, validated on every POST |
 | File-upload abuse | Size/MIME allowlists enforced server-side |
+
+### Live scripts under Content Security Policy
+
+Run `MonkeysLegion\Http\Middleware\CspMiddleware` before the page handler and pass the nonce from the **request received by that handler** into the view:
+
+```php
+use MonkeysLegion\Live\Template\CspNonce;
+
+$html = $renderer->render('dashboard', [
+    '__live' => $live->getDirectiveProvider(), // $live is your LiveServiceProvider
+    'cspNonce' => CspNonce::fromRequest($request),
+]);
+```
+
+Register Live directives with the compiler at boot via `$live->registerDirectives($compiler)`. In the layout, `@liveScripts()` reads `$cspNonce` at render time. If the view uses a different variable, use `@liveScripts($pageNonce ?? null)`. To render without MLView, call `$live->getDirectiveProvider()->renderScripts(CspNonce::fromRequest($request))`.
+
+Live puts the same nonce on the runtime script (local or CDN) and the inline bootstrap. A missing or malformed nonce is omitted; Live does not generate a replacement, set CSP headers, or change the CSRF token. Only use a nonce supplied by trusted middleware, never one from query parameters, request bodies, or client headers.
+
+The response policy must authorize that nonce (for example, configure `script-src` with `'nonce-{nonce}'`; include it in `script-src-elem` too if that directive overrides `script-src`). Ensure no other middleware overwrites the nonce-bearing policy: the `strict` preset of `SecurityHeadersMiddleware` writes a static CSP and does not provide a nonce. The optional `@liveStyles()` tag gets the same nonce; authorize it in `style-src` (and `style-src-elem` if configured), or serve the styles from an allowed stylesheet.
+
+For a local browser check, build MonkeysJS, install Playwright and Chromium, then run `node tests/Browser/csp-smoke.cjs /path/to/dist/monkeysjs.min.js` from this package. Set `PLAYWRIGHT_MODULE` if Playwright is installed outside Node's module lookup path. The smoke serves the candidate bundle and a simulated Live action on loopback and checks that the browser reports no CSP violations.
+
+Compiled templates can be cached, but do not cache rendered nonce-bearing fragments or reuse rendered HTML across responses. If upgrading from a cached template compiled with an older Live version, clear the compiled view cache to pick up the new directive output.
 
 ---
 

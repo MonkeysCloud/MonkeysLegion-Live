@@ -24,7 +24,7 @@ use MonkeysLegion\Template\Compiler;
  *
  * Provides:
  * - `@live(ComponentClass, params, lazy, key)` — render a live component
- * - `@liveScripts` — inject MonkeysJS runtime + CSRF + config
+ * - `@liveScripts()` — inject MonkeysJS runtime + CSRF + config
  * - `@liveStyles` — inject loading/transition CSS
  * - `@error('field')` / `@enderror` — render validation errors
  */
@@ -81,13 +81,18 @@ final class LiveDirectiveProvider
     }
 
     /**
-     * Compile `@liveScripts` directive.
+     * Compile `@liveScripts()` or `@liveScripts($nonce)`.
      *
-     * Injects the MonkeysJS live runtime, CSRF token, and configuration.
+     * The optional nonce expression (or the view's $cspNonce) is evaluated at render time.
      */
     public function compileLiveScripts(string $expression = ''): string
     {
-        return '<?php echo $__live->renderScripts(); ?>';
+        $nonce = trim($expression);
+        if ($nonce === '') {
+            $nonce = '$cspNonce ?? null';
+        }
+
+        return '<?php echo $__live->renderScripts(' . $nonce . '); ?>';
     }
 
     /**
@@ -97,7 +102,8 @@ final class LiveDirectiveProvider
      */
     public function compileLiveStyles(string $expression = ''): string
     {
-        return '<?php echo $__live->renderStyles(); ?>';
+        $nonce = trim($expression) ?: '$cspNonce ?? null';
+        return '<?php echo $__live->renderStyles(' . $nonce . '); ?>';
     }
 
     /**
@@ -193,26 +199,27 @@ final class LiveDirectiveProvider
     }
 
     /**
-     * Render the MonkeysJS runtime scripts.
+     * Render the MonkeysJS runtime scripts with the current response's CSP nonce, if available.
+     * Only pass a nonce supplied by trusted server-side middleware.
      */
-    public function renderScripts(): string
+    public function renderScripts(mixed $nonce = null): string
     {
+        $nonceAttr = CspNonce::attribute($nonce);
         $csrfToken = $this->generateCsrfToken();
         $config = json_encode([
             'endpoint' => $this->endpoint,
             'csrf' => $csrfToken,
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 
-        $script = match ($this->runtimeBundle) {
-            'cdn' => '<script src="https://unpkg.com/monkeysjs@latest/dist/monkeysjs.min.js"></script>',
-            'bundled' => '<script src="/assets/monkeysjs.min.js"></script>',
-            default => '<script src="/assets/monkeysjs.min.js"></script>',
+        $runtimeSrc = match ($this->runtimeBundle) {
+            'cdn' => 'https://unpkg.com/monkeysjs@2.0.0/dist/monkeysjs.min.js',
+            default => '/assets/monkeysjs.min.js',
         };
 
         return <<<HTML
         <meta name="csrf-token" content="{$csrfToken}">
-        {$script}
-        <script>
+        <script src="{$runtimeSrc}"{$nonceAttr}></script>
+        <script{$nonceAttr}>
         (function() {
             window.__ML_LIVE_CONFIG = {$config};
             if (window.MLLive) { window.MLLive.boot(window.__ML_LIVE_CONFIG); }
@@ -224,9 +231,9 @@ final class LiveDirectiveProvider
     /**
      * Render optional loading/transition CSS.
      */
-    public function renderStyles(): string
+    public function renderStyles(mixed $nonce = null): string
     {
-        return <<<'CSS'
+        return str_replace('<style>', '<style' . CspNonce::attribute($nonce) . '>', <<<'CSS'
         <style>
         /* MonkeysLegion Live — Loading & Transition Styles */
         [ml\:loading] { display: none; }
@@ -250,7 +257,7 @@ final class LiveDirectiveProvider
         .ml-offline [ml\:offline] { display: block; }
         .ml-offline [ml\:online] { display: none; }
         </style>
-        CSS;
+        CSS);
     }
 
     // ── Private helpers ───────────────────────────────────────

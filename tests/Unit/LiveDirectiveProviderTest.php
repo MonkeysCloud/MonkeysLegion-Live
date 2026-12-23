@@ -7,6 +7,7 @@ use MonkeysLegion\Live\Template\LiveDirectiveProvider;
 use MonkeysLegion\Live\ComponentRegistry;
 use MonkeysLegion\Live\StateSerializer;
 use MonkeysLegion\Live\Tests\Unit\Fixtures\StubCounter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -63,7 +64,14 @@ final class LiveDirectiveProviderTest extends TestCase
     public function test_compile_live_scripts(): void
     {
         $output = $this->provider->compileLiveScripts();
-        self::assertStringContainsString('$__live->renderScripts', $output);
+        self::assertSame('<?php echo $__live->renderScripts($cspNonce ?? null); ?>', $output);
+    }
+
+    public function test_compile_live_scripts_with_explicit_nonce_expression(): void
+    {
+        $output = $this->provider->compileLiveScripts('$pageNonce ?? null');
+
+        self::assertSame('<?php echo $__live->renderScripts($pageNonce ?? null); ?>', $output);
     }
 
     public function test_compile_live_styles(): void
@@ -128,16 +136,65 @@ final class LiveDirectiveProviderTest extends TestCase
         self::assertStringContainsString('csrf-token', $html);
         self::assertStringContainsString('__ML_LIVE_CONFIG', $html);
         self::assertStringContainsString('/_live', $html);
-        self::assertStringContainsString('<script', $html);
+        self::assertStringContainsString('<script src="/assets/monkeysjs.min.js"></script>', $html);
+        self::assertStringContainsString('<script>', $html);
+        self::assertStringNotContainsString(' nonce=', $html);
     }
 
-    public function test_render_scripts_cdn(): void
+    #[DataProvider('runtimeSources')]
+    public function test_both_scripts_get_nonce(string $bundle, string $src): void
     {
-        $registry = new ComponentRegistry();
-        $provider = new LiveDirectiveProvider($registry, new StateSerializer(), 'key', '/_live', 'cdn');
-        $html = $provider->renderScripts();
+        $provider = new LiveDirectiveProvider(new ComponentRegistry(), new StateSerializer(), 'key', '/_live', $bundle);
+        $nonce = 'Ab+/_-01==';
+        $html = $provider->renderScripts($nonce);
 
-        self::assertStringContainsString('unpkg.com', $html);
+        self::assertStringContainsString('<script src="' . $src . '" nonce="' . $nonce . '"></script>', $html);
+        self::assertStringContainsString('<script nonce="' . $nonce . '">', $html);
+        self::assertSame(2, substr_count($html, ' nonce='));
+        self::assertMatchesRegularExpression('/<meta name="csrf-token" content="[a-f0-9]{64}">/', $html);
+    }
+
+    public static function runtimeSources(): iterable
+    {
+        yield 'auto' => ['auto', '/assets/monkeysjs.min.js'];
+        yield 'bundled' => ['bundled', '/assets/monkeysjs.min.js'];
+        yield 'cdn' => ['cdn', 'https://unpkg.com/monkeysjs@2.0.0/dist/monkeysjs.min.js'];
+    }
+
+    #[DataProvider('invalidNonces')]
+    public function test_invalid_nonce_is_omitted(mixed $nonce): void
+    {
+        $html = $this->provider->renderScripts($nonce);
+
+        self::assertStringNotContainsString(' nonce=', $html);
+        self::assertStringContainsString('<script src="/assets/monkeysjs.min.js"></script>', $html);
+        self::assertStringContainsString('<script>', $html);
+    }
+
+    public static function invalidNonces(): iterable
+    {
+        yield 'missing' => [null];
+        yield 'empty' => [''];
+        yield 'array' => [['abc']];
+        yield 'number' => [123];
+        yield 'invalid UTF-8' => ["\xFF"];
+        yield 'trailing newline' => ["abc\n"];
+        yield 'markup' => ['abc"<>&'];
+    }
+
+    public function test_inline_config_encodes_html_tag_delimiters(): void
+    {
+        $provider = new LiveDirectiveProvider(
+            new ComponentRegistry(),
+            new StateSerializer(),
+            'key',
+            endpoint: '/_live?<example>',
+        );
+
+        $html = $provider->renderScripts('nonce123');
+
+        self::assertStringContainsString('"endpoint":"/_live?\u003Cexample\u003E"', $html);
+        self::assertStringNotContainsString('<example>', $html);
     }
 
     public function test_render_styles(): void
