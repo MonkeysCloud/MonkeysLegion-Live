@@ -158,7 +158,7 @@ final class LiveDirectiveProviderTest extends TestCase
     {
         yield 'auto' => ['auto', '/assets/monkeysjs.min.js'];
         yield 'bundled' => ['bundled', '/assets/monkeysjs.min.js'];
-        yield 'cdn' => ['cdn', 'https://unpkg.com/monkeysjs@latest/dist/monkeysjs.min.js'];
+        yield 'cdn' => ['cdn', 'https://unpkg.com/monkeysjs@2.0.0/dist/monkeysjs.min.js'];
     }
 
     #[DataProvider('invalidNonces')]

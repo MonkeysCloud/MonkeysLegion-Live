@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `@liveScripts()` and `renderScripts()` can apply the request CSP nonce to both the runtime script and the inline bootstrap.
+- The runtime script, inline bootstrap, and optional Live styles can use the response CSP nonce.
+- CDN mode uses MonkeysJS 2.0.0, which bundles the CSP-safe expression interpreter by default.
 
 ## [1.0.0-alpha] - 2026-05-26
 

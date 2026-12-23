@@ -212,7 +212,7 @@ final class LiveDirectiveProvider
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 
         $runtimeSrc = match ($this->runtimeBundle) {
-            'cdn' => 'https://unpkg.com/monkeysjs@latest/dist/monkeysjs.min.js',
+            'cdn' => 'https://unpkg.com/monkeysjs@2.0.0/dist/monkeysjs.min.js',
             default => '/assets/monkeysjs.min.js',
         };
 
