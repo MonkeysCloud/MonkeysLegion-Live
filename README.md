@@ -33,7 +33,7 @@ Add to your layout:
 ### Optional
 
 - `monkeyslegion-validation` — live form validation via `WithValidation`
-- `monkeyslegion-permissions` — `#[RequiresPermission]` on actions
+- `monkeyslegion-permissions` — optional backend for an application-provided Live action authorizer
 - `monkeyslegion-sockets` — real-time push via `Broadcasts`
 - `monkeyslegion-apex` — streamed AI rendering via `Streams`
 - `monkeyslegion-files` — chunked file uploads via `WithFileUploads`
@@ -333,10 +333,14 @@ Copy `config/live.example.mlc` to your project's `config/live.mlc`. See the file
 | Calling private methods | Only `#[Action]` methods are routable |
 | Mass-assignment | Only `#[State]` (non-readonly) properties accept client updates |
 | Argument injection | Action args type-coerced against method signature |
-| Authorization | `#[RequiresPermission]` runs before the action body |
+| Authorization | `#[RequiresPermission]` requires an explicit grant from the configured action authorizer before dispatch |
 | Entity tampering | Entities rehydrate by id with checksum |
 | CSRF | Token injected by `@liveScripts`, validated on every POST |
 | File-upload abuse | Size/MIME allowlists enforced server-side |
+
+### Authorize Live actions
+
+Pass an implementation of `MonkeysLegion\Live\Contracts\ActionAuthorizer` as `actionAuthorizer:` when constructing `LiveServiceProvider`. Its `allows($request, $permission)` method must use the authenticated identity established by trusted middleware before Live dispatch. Installing a permissions package alone does not configure this adapter. Without an adapter or a grant, the entire action batch returns HTTP 403 before component lifecycle hooks or action bodies run. Unannotated actions still require any application-specific authorization, such as resource ownership checks, in the action itself. This control applies to HTTP dispatch, not to direct PHP method calls.
 
 ### Live scripts under Content Security Policy
 

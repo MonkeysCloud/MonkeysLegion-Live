@@ -13,6 +13,7 @@ namespace MonkeysLegion\Live;
 use MonkeysLegion\DI\ContainerBuilder;
 use MonkeysLegion\DI\Contracts\ServiceProviderInterface;
 use MonkeysLegion\Encryption\Hmac\HmacSigner;
+use MonkeysLegion\Live\Contracts\ActionAuthorizer;
 use MonkeysLegion\Live\Template\LiveDirectiveProvider;
 use MonkeysLegion\Router\Router;
 use MonkeysLegion\Template\Compiler;
@@ -43,6 +44,7 @@ final class LiveServiceProvider implements ServiceProviderInterface
         private readonly string $appKey,
         private readonly string $endpoint = '/_live',
         private readonly string $runtimeBundle = 'auto',
+        ?ActionAuthorizer $actionAuthorizer = null,
     ) {
         $this->registry = new ComponentRegistry();
         $this->serializer = new StateSerializer();
@@ -65,6 +67,7 @@ final class LiveServiceProvider implements ServiceProviderInterface
             responseBuilder: $this->responseBuilder,
             appKey: $this->appKey,
             endpoint: $this->endpoint,
+            actionAuthorizer: $actionAuthorizer,
         );
     }
 
