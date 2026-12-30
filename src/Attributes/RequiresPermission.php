@@ -15,8 +15,8 @@ use Attribute;
 /**
  * Require a permission before executing an action.
  *
- * Integrates with `monkeyslegion-permissions` when installed. If the
- * permissions package is not available, this attribute is silently ignored.
+ * Live HTTP dispatch requires an application-provided ActionAuthorizer.
+ * Without an explicit grant, annotated actions are denied.
  *
  * @example
  *   #[Action]

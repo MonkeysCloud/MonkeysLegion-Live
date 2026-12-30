@@ -11,6 +11,8 @@ declare(strict_types=1);
 namespace MonkeysLegion\Live;
 
 use MonkeysLegion\Http\Message\JsonResponse;
+use MonkeysLegion\Live\Attributes\RequiresPermission;
+use MonkeysLegion\Live\Contracts\ActionAuthorizer;
 use MonkeysLegion\Live\Exceptions\ActionNotFoundException;
 use MonkeysLegion\Live\Exceptions\LiveException;
 use MonkeysLegion\Live\Exceptions\SnapshotIntegrityException;
@@ -49,6 +51,7 @@ final class LiveMiddleware implements MiddlewareInterface
         private readonly LiveResponseBuilder $responseBuilder,
         private readonly string $appKey,
         private readonly string $endpoint = self::DEFAULT_ENDPOINT,
+        private readonly ?ActionAuthorizer $actionAuthorizer = null,
     ) {}
 
     public function process(
@@ -102,6 +105,29 @@ final class LiveMiddleware implements MiddlewareInterface
         $componentClass = $snapshot->component;
         $metadata = $this->registry->resolve($componentClass);
 
+        // Authorize the whole batch before any component lifecycle or action runs.
+        $calls = $body['calls'] ?? [];
+        if (!is_array($calls)) {
+            return $this->jsonResponse(['error' => 'Invalid Live action list.'], 400);
+        }
+        foreach ($calls as $call) {
+            $method = is_array($call) ? ($call['method'] ?? null) : null;
+            if (!is_string($method) || (isset($call['args']) && !is_array($call['args']))) {
+                return $this->jsonResponse(['error' => 'Invalid Live action.'], 400);
+            }
+            if ($method === '$refresh') {
+                continue;
+            }
+            if (!$metadata->hasAction($method)) {
+                throw new ActionNotFoundException($componentClass, $method);
+            }
+            $permission = $metadata->actionMeta[$method . ':permission'] ?? null;
+            if ($permission instanceof RequiresPermission
+                && ($this->actionAuthorizer === null || !$this->actionAuthorizer->allows($request, $permission->permission))) {
+                return $this->jsonResponse(['error' => 'Live action is not authorized.'], 403);
+            }
+        }
+
         // 4. Create and hydrate the component
         $component = new $componentClass();
         $component->setId($snapshot->id);
@@ -128,7 +154,6 @@ final class LiveMiddleware implements MiddlewareInterface
         }
 
         // 6. Execute action calls
-        $calls = $body['calls'] ?? [];
         $isRenderless = false;
 
         foreach ($calls as $call) {
