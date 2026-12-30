@@ -40,6 +40,21 @@ Add to your layout:
 
 ---
 
+## Upgrade from Live 1.x
+
+Live 2 changes the snapshot wire format. Upgrade the PHP package and browser runtime in the same deployment. Do not mix Live 2 servers with MonkeysJS 2.0.0 assets or keep Live 1 and Live 2 servers in the same traffic pool during rollout.
+
+Once Live 2 is available from Packagist, update both dependencies in a staging checkout:
+
+```bash
+composer require 'monkeyscloud/monkeyslegion-live:^2.0'
+npm install --save-exact monkeysjs@2.0.1
+```
+
+For the Live Starter, run `npm run build:live` (or `npm run build`) and deploy the rebuilt `public/assets/monkeysjs.min.js` with the new PHP release. CDN mode in this package is pinned to MonkeysJS 2.0.1. Update any custom script URLs to the same version. Swap the server and assets together, invalidate stale assets and rendered page caches, and reload existing tabs to obtain new snapshots. Roll back the server and asset together if necessary.
+
+Before deploying, configure the action authorizer for any `#[RequiresPermission]` action and verify that your application applies CSRF protection to the Live endpoint. Test consecutive actions and a denied action in staging.
+
 ## Quick Start
 
 ### 1. Write a component
