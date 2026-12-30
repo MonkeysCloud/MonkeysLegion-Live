@@ -36,6 +36,7 @@ final class LiveDirectiveProvider
         private readonly string $appKey,
         private readonly string $endpoint = '/_live',
         private readonly string $runtimeBundle = 'auto',
+        private readonly int $snapshotTtl = Snapshot::DEFAULT_TTL,
     ) {}
 
     /**
@@ -169,7 +170,7 @@ final class LiveDirectiveProvider
 
         // Build and sign snapshot
         $snapshot = Snapshot::fromComponent($component, $metadata, $this->serializer);
-        $snapshot->sign($this->appKey);
+        $snapshot->sign($this->appKey, $this->snapshotTtl);
 
         // Lazy: render placeholder, load via JS after page interactive
         if ($lazy) {
@@ -212,7 +213,7 @@ final class LiveDirectiveProvider
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 
         $runtimeSrc = match ($this->runtimeBundle) {
-            'cdn' => 'https://unpkg.com/monkeysjs@2.0.0/dist/monkeysjs.min.js',
+            'cdn' => 'https://unpkg.com/monkeysjs@2.0.1/dist/monkeysjs.min.js',
             default => '/assets/monkeysjs.min.js',
         };
 
@@ -306,8 +307,16 @@ final class LiveDirectiveProvider
             $keyAttr,
         );
 
-        if (preg_match($pattern, $html)) {
-            return preg_replace($pattern, '$1' . $attributes, $html, 1);
+        // Use a callback so backslashes and dollar signs in the signed JSON stay literal.
+        $withAttributes = preg_replace_callback(
+            $pattern,
+            static fn(array $match): string => $match[0] . $attributes,
+            $html,
+            1,
+            $count,
+        );
+        if ($withAttributes !== null && $count === 1) {
+            return $withAttributes;
         }
 
         // Fallback: wrap in a div

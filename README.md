@@ -40,6 +40,21 @@ Add to your layout:
 
 ---
 
+## Upgrade from Live 1.x
+
+Live 2 changes the snapshot wire format. Upgrade the PHP package and browser runtime in the same deployment. Do not mix Live 2 servers with MonkeysJS 2.0.0 assets or keep Live 1 and Live 2 servers in the same traffic pool during rollout.
+
+Once Live 2 is available from Packagist, update both dependencies in a staging checkout:
+
+```bash
+composer require 'monkeyscloud/monkeyslegion-live:^2.0'
+npm install --save-exact monkeysjs@2.0.1
+```
+
+For the Live Starter, run `npm run build:live` (or `npm run build`) and deploy the rebuilt `public/assets/monkeysjs.min.js` with the new PHP release. CDN mode in this package is pinned to MonkeysJS 2.0.1. Update any custom script URLs to the same version. Swap the server and assets together, invalidate stale assets and rendered page caches, and reload existing tabs to obtain new snapshots. Roll back the server and asset together if necessary.
+
+Before deploying, configure the action authorizer for any `#[RequiresPermission]` action and verify that your application applies CSRF protection to the Live endpoint. Test consecutive actions and a denied action in staging.
+
 ## Quick Start
 
 ### 1. Write a component
@@ -329,7 +344,7 @@ Copy `config/live.example.mlc` to your project's `config/live.mlc`. See the file
 
 | Concern | Mitigation |
 |---------|------------|
-| State tampering | HMAC checksum on every snapshot; mismatch → 419 |
+| Snapshot integrity and freshness | HMAC-SHA256 authenticates component, ID, state, metadata, issue time, and expiry before hydration; invalid or expired snapshots return 419 |
 | Calling private methods | Only `#[Action]` methods are routable |
 | Mass-assignment | Only `#[State]` (non-readonly) properties accept client updates |
 | Argument injection | Action args type-coerced against method signature |
@@ -337,6 +352,18 @@ Copy `config/live.example.mlc` to your project's `config/live.mlc`. See the file
 | Entity tampering | Entities rehydrate by id with checksum |
 | CSRF | Token injected by `@liveScripts`, validated on every POST |
 | File-upload abuse | Size/MIME allowlists enforced server-side |
+
+Snapshots expire after 900 seconds by default. To change that, pass a positive
+lifetime in seconds to `new LiveServiceProvider($appKey, snapshotTtl: 600)`.
+Use a high-entropy application key and consistent clocks and TTL settings across
+servers. Each successful round-trip issues a fresh signed snapshot.
+
+Clients must send the complete snapshot (`component`, `id`, `state`, `meta`,
+`issuedAt`, `expiresAt`, `checksum`) from initial markup or the latest action
+response. Keep `calls` and `updates` separate from the signed fields. Older
+snapshots without the signed lifetime are rejected; reload the page on HTTP 419
+to obtain a new snapshot. Expiry limits the lifetime of a snapshot; it does not
+make snapshots single-use or replace action authorization or CSRF protection.
 
 ### Authorize Live actions
 

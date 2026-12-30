@@ -45,7 +45,12 @@ final class LiveServiceProvider implements ServiceProviderInterface
         private readonly string $endpoint = '/_live',
         private readonly string $runtimeBundle = 'auto',
         ?ActionAuthorizer $actionAuthorizer = null,
+        int $snapshotTtl = Snapshot::DEFAULT_TTL,
     ) {
+        if ($snapshotTtl <= 0) {
+            throw new \InvalidArgumentException('Snapshot TTL must be positive.');
+        }
+
         $this->registry = new ComponentRegistry();
         $this->serializer = new StateSerializer();
         $this->morph = new Morph();
@@ -58,6 +63,7 @@ final class LiveServiceProvider implements ServiceProviderInterface
             appKey: $this->appKey,
             endpoint: $this->endpoint,
             runtimeBundle: $this->runtimeBundle,
+            snapshotTtl: $snapshotTtl,
         );
 
         $this->middleware = new LiveMiddleware(
@@ -68,6 +74,7 @@ final class LiveServiceProvider implements ServiceProviderInterface
             appKey: $this->appKey,
             endpoint: $this->endpoint,
             actionAuthorizer: $actionAuthorizer,
+            snapshotTtl: $snapshotTtl,
         );
     }
 
